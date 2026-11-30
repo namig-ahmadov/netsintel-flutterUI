@@ -1,0 +1,170 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/alert_model.dart';
+
+class AlertProvider extends ChangeNotifier {
+  final List<AlertModel> _alerts = [];
+  final List<FlSpot> _trafficSpots = [];
+  final List<FlSpot> _anomalySpots = [];
+  double _timeCounter = 0;
+
+  AlertModel? _selectedAlert;
+  String _selectedFilter = 'ALL';
+  String _nodeEndpoint = 'http://192.168.1.50:8000';
+  String _llamaChatReply = '';
+  bool _isLlamaThinking = false;
+
+  double _cpuPercent = 0.0;
+  double _cpuFreqGhz = 2.4;
+  String _cpuStatus = 'CONNECTING...';
+  bool _isNodeOnline = false;
+
+  Timer? _telemetryTimer;
+
+  List<AlertModel> get alerts {
+    if (_selectedFilter == 'ALL') return _alerts;
+    return _alerts.where((a) => a.severity == _selectedFilter).toList();
+  }
+
+  List<AlertModel> get allAlerts => _alerts;
+  AlertModel? get selectedAlert => _selectedAlert;
+  String get selectedFilter => _selectedFilter;
+  String get nodeEndpoint => _nodeEndpoint;
+  List<FlSpot> get trafficSpots => _trafficSpots;
+  List<FlSpot> get anomalySpots => _anomalySpots;
+  String get llamaChatReply => _llamaChatReply;
+  bool get isLlamaThinking => _isLlamaThinking;
+
+  double get cpuPercent => _cpuPercent;
+  double get cpuFreqGhz => _cpuFreqGhz;
+  String get cpuStatus => _cpuStatus;
+  bool get isNodeOnline => _isNodeOnline;
+
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    _nodeEndpoint =
+        prefs.getString('node_endpoint') ?? 'http://192.168.1.50:8000';
+    await _fetchAllRealData();
+    _startTelemetryStream();
+    notifyListeners();
+  }
+
+  Future<void> updateEndpoint(String newUrl) async {
+    _nodeEndpoint = newUrl;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('node_endpoint', newUrl);
+    await _fetchAllRealData();
+    notifyListeners();
+  }
+
+  void setFilter(String filter) {
+    _selectedFilter = filter;
+    notifyListeners();
+  }
+
+  void selectAlert(AlertModel? alert) {
+    _selectedAlert = alert;
+    _llamaChatReply = '';
+    notifyListeners();
+  }
+
+  Future<void> clearAllAlerts() async {
+    try {
+      final res = await http
+          .delete(Uri.parse('$_nodeEndpoint/alerts'))
+          .timeout(const Duration(seconds: 2));
+
+      if (res.statusCode == 200) {
+        _alerts.clear();
+        _selectedAlert = null;
+        _llamaChatReply = '';
+        notifyListeners();
+      }
+    } catch (_) {
+      _alerts.clear();
+      _selectedAlert = null;
+      _llamaChatReply = '';
+      notifyListeners();
+    }
+  }
+
+  Future<void> _fetchAllRealData() async {
+    try {
+      final alertsRes = await http
+          .get(Uri.parse('$_nodeEndpoint/alerts?limit=200'))
+          .timeout(const Duration(seconds: 2));
+
+      if (alertsRes.statusCode == 200) {
+        final data = jsonDecode(alertsRes.body);
+        final List items = data['alerts'] ?? [];
+        _alerts
+          ..clear()
+          ..addAll(items.map((e) => AlertModel.fromJson(e)));
+
+        if (_selectedAlert != null &&
+            !_alerts.any((a) => a.id == _selectedAlert!.id)) {
+          _selectedAlert = null;
+        }
+      }
+
+      final telRes = await http
+          .get(Uri.parse('$_nodeEndpoint/telemetry'))
+          .timeout(const Duration(seconds: 2));
+
+      if (telRes.statusCode == 200) {
+        final t = jsonDecode(telRes.body);
+        _timeCounter += 1;
+        final double pps = (t['packets_per_sec'] ?? 0).toDouble();
+        final double anomaly = (t['anomaly_score'] ?? 0.1).toDouble();
+
+        _cpuPercent = (t['cpu_percent'] ?? 0).toDouble();
+        _cpuFreqGhz = (t['cpu_freq_ghz'] ?? 2.4).toDouble();
+        _cpuStatus = t['cpu_status'] ?? 'OPTIMAL';
+        _isNodeOnline = true;
+
+        _trafficSpots.add(FlSpot(_timeCounter, pps));
+        _anomalySpots.add(FlSpot(_timeCounter, anomaly));
+
+        if (_trafficSpots.length > 30) {
+          _trafficSpots.removeAt(0);
+          _anomalySpots.removeAt(0);
+        }
+      }
+    } catch (_) {
+      _isNodeOnline = false;
+      _cpuStatus = 'OFFLINE';
+    }
+    notifyListeners();
+  }
+
+  Future<void> askLlamaFollowUp(String question) async {
+    if (question.trim().isEmpty || _selectedAlert == null) return;
+    _isLlamaThinking = true;
+    _llamaChatReply = '';
+    notifyListeners();
+
+    await Future.delayed(const Duration(milliseconds: 500));
+    _llamaChatReply =
+        'Alert ${_selectedAlert!.id}: ${_selectedAlert!.description}';
+
+    _isLlamaThinking = false;
+    notifyListeners();
+  }
+
+  void _startTelemetryStream() {
+    _telemetryTimer?.cancel();
+    _telemetryTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      await _fetchAllRealData();
+    });
+  }
+
+  @override
+  void dispose() {
+    _telemetryTimer?.cancel();
+    super.dispose();
+  }
+}
