@@ -147,9 +147,29 @@ class AlertProvider extends ChangeNotifier {
     _llamaChatReply = '';
     notifyListeners();
 
-    await Future.delayed(const Duration(milliseconds: 500));
-    _llamaChatReply =
-        'Alert ${_selectedAlert!.id}: ${_selectedAlert!.description}';
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$_nodeEndpoint/ask'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'alert_id': _selectedAlert!.id,
+              'signature': _selectedAlert!.title,
+              'description': _selectedAlert!.description,
+              'question': question,
+            }),
+          )
+          .timeout(const Duration(seconds: 60));
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        _llamaChatReply = data['reply'] ?? 'No reply from Llama.';
+      } else {
+        _llamaChatReply = 'Server error: ${res.statusCode}';
+      }
+    } catch (e) {
+      _llamaChatReply = 'Failed to reach Llama: $e';
+    }
 
     _isLlamaThinking = false;
     notifyListeners();
