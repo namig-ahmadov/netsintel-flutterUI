@@ -14,7 +14,7 @@ class AlertProvider extends ChangeNotifier {
 
   AlertModel? _selectedAlert;
   String _selectedFilter = 'ALL';
-  String _nodeEndpoint = 'http://192.168.1.50:8000';
+  String _nodeEndpoint = 'http://10.68.238.196:8000';
   String _llamaChatReply = '';
   bool _isLlamaThinking = false;
 
@@ -22,6 +22,7 @@ class AlertProvider extends ChangeNotifier {
   double _cpuFreqGhz = 2.4;
   String _cpuStatus = 'CONNECTING...';
   bool _isNodeOnline = false;
+  int _failedPolls = 0;
 
   Timer? _telemetryTimer;
 
@@ -47,7 +48,7 @@ class AlertProvider extends ChangeNotifier {
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _nodeEndpoint =
-        prefs.getString('node_endpoint') ?? 'http://192.168.1.50:8000';
+        prefs.getString('node_endpoint') ?? 'http://10.68.238.196:8000';
     await _fetchAllRealData();
     _startTelemetryStream();
     notifyListeners();
@@ -76,7 +77,7 @@ class AlertProvider extends ChangeNotifier {
     try {
       final res = await http
           .delete(Uri.parse('$_nodeEndpoint/alerts'))
-          .timeout(const Duration(seconds: 2));
+          .timeout(const Duration(seconds: 5));
 
       if (res.statusCode == 200) {
         _alerts.clear();
@@ -95,8 +96,8 @@ class AlertProvider extends ChangeNotifier {
   Future<void> _fetchAllRealData() async {
     try {
       final alertsRes = await http
-          .get(Uri.parse('$_nodeEndpoint/alerts?limit=200'))
-          .timeout(const Duration(seconds: 2));
+          .get(Uri.parse('$_nodeEndpoint/alerts?limit=50'))
+          .timeout(const Duration(seconds: 5));
 
       if (alertsRes.statusCode == 200) {
         final data = jsonDecode(alertsRes.body);
@@ -113,7 +114,7 @@ class AlertProvider extends ChangeNotifier {
 
       final telRes = await http
           .get(Uri.parse('$_nodeEndpoint/telemetry'))
-          .timeout(const Duration(seconds: 2));
+          .timeout(const Duration(seconds: 5));
 
       if (telRes.statusCode == 200) {
         final t = jsonDecode(telRes.body);
@@ -125,6 +126,7 @@ class AlertProvider extends ChangeNotifier {
         _cpuFreqGhz = (t['cpu_freq_ghz'] ?? 2.4).toDouble();
         _cpuStatus = t['cpu_status'] ?? 'OPTIMAL';
         _isNodeOnline = true;
+        _failedPolls = 0;
 
         _trafficSpots.add(FlSpot(_timeCounter, pps));
         _anomalySpots.add(FlSpot(_timeCounter, anomaly));
@@ -133,12 +135,21 @@ class AlertProvider extends ChangeNotifier {
           _trafficSpots.removeAt(0);
           _anomalySpots.removeAt(0);
         }
+      } else {
+        _handlePollFailure();
       }
     } catch (_) {
+      _handlePollFailure();
+    }
+    notifyListeners();
+  }
+
+  void _handlePollFailure() {
+    _failedPolls++;
+    if (_failedPolls >= 3) {
       _isNodeOnline = false;
       _cpuStatus = 'OFFLINE';
     }
-    notifyListeners();
   }
 
   Future<void> askLlamaFollowUp(String question) async {
