@@ -555,7 +555,7 @@ class _IncidentDetailsContentState extends State<IncidentDetailsContent> {
                         color: Color(0xFF818CF8), size: 18),
                     SizedBox(width: 8),
                     Text(
-                      'Local Llama-3 AI Threat Reasoning',
+                      'Local Qwen-2 AI Threat Reasoning',
                       style: TextStyle(
                         color: Color(0xFF818CF8),
                         fontWeight: FontWeight.bold,
@@ -579,7 +579,7 @@ class _IncidentDetailsContentState extends State<IncidentDetailsContent> {
                         style: const TextStyle(fontSize: 12),
                         decoration: InputDecoration(
                           hintText:
-                              'Ask Llama (e.g. "How to block?" or "Explain score")',
+                              'Ask Qwen (e.g. "How to block?" or "Explain score")',
                           hintStyle:
                               TextStyle(color: Colors.grey[500], fontSize: 11),
                           isDense: true,
@@ -823,7 +823,7 @@ class MetricsTab extends StatelessWidget {
         Card(
           child: ListTile(
             leading: const Icon(Icons.psychology, color: Colors.indigoAccent),
-            title: const Text('Local LLM Engine (Llama-3-8B-Quantized)'),
+            title: const Text('Local LLM Engine (Qwen2.5:0.5b)'),
             subtitle: Text(
               provider.isNodeOnline
                   ? 'Status: Ready • Edge Node Connected'
