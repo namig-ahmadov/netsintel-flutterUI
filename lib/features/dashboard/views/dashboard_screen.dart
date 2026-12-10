@@ -246,7 +246,7 @@ class IncidentsTab extends StatelessWidget {
                       color: const Color(0xFFF59E0B),
                       icon: Icons.warning),
                   StatusCard(
-                      title: 'Llama Inference',
+                      title: 'Qwen Inference',
                       value: alertProvider.isNodeOnline ? 'ONLINE' : 'OFFLINE',
                       color: alertProvider.isNodeOnline
                           ? const Color(0xFF10B981)
