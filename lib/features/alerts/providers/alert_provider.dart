@@ -170,7 +170,7 @@ class AlertProvider extends ChangeNotifier {
               'question': question,
             }),
           )
-          .timeout(const Duration(seconds: 60));
+          .timeout(const Duration(seconds: 180));
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
