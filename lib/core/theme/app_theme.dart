@@ -44,7 +44,7 @@ class AppTheme {
         surface: Color(0xFF111827),
       ),
       fontFamily: 'monospace',
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: const Color(0xFF111827),
         elevation: 0,
         shape: RoundedRectangleBorder(
