@@ -162,12 +162,10 @@ class AlertProvider extends ChangeNotifier {
 
         if (telRes.statusCode == 200) {
           final t = jsonDecode(telRes.body) as Map<String, dynamic>;
-
           _lastPps =
               _readDouble(t, ['packetspersec', 'packets_per_sec', 'pps']);
           _lastAnomaly =
               _readDouble(t, ['anomalyscore', 'anomaly_score'], fallback: 0.1);
-
           _cpuPercent = _readDouble(t, ['cpupercent', 'cpu_percent', 'cpu'],
               fallback: 0.0);
           _cpuFreqGhz = _readDouble(t, ['cpufreqghz', 'cpu_freq_ghz', 'freq'],
@@ -233,7 +231,6 @@ class AlertProvider extends ChangeNotifier {
 
   void _startTelemetryStream() {
     _telemetryTimer?.cancel();
-
     _telemetryTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _appendSpot(_lastPps, _lastAnomaly);
       notifyListeners();
