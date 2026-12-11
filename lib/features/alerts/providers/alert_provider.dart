@@ -82,7 +82,7 @@ class AlertProvider extends ChangeNotifier {
           .delete(Uri.parse('$_nodeEndpoint/alerts'))
           .timeout(const Duration(seconds: 5));
 
-      if (res.statusCode == 200) {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
         _alerts.clear();
         _selectedAlert = null;
         _llamaChatReply = '';
@@ -118,6 +118,16 @@ class AlertProvider extends ChangeNotifier {
     return fallback;
   }
 
+  void _appendSpot(double pps, double anomaly) {
+    _timeCounter += 1;
+    _trafficSpots.add(FlSpot(_timeCounter, pps));
+    _anomalySpots.add(FlSpot(_timeCounter, anomaly));
+    if (_trafficSpots.length > 30) {
+      _trafficSpots.removeAt(0);
+      _anomalySpots.removeAt(0);
+    }
+  }
+
   Future<void> _fetchAllRealData() async {
     if (_isFetching) return;
     _isFetching = true;
@@ -151,7 +161,6 @@ class AlertProvider extends ChangeNotifier {
 
         if (telRes.statusCode == 200) {
           final t = jsonDecode(telRes.body) as Map<String, dynamic>;
-          _timeCounter += 1;
 
           final double pps =
               _readDouble(t, ['packetspersec', 'packets_per_sec', 'pps']);
@@ -166,14 +175,7 @@ class AlertProvider extends ChangeNotifier {
               _readString(t, ['cpustatus', 'cpu_status'], fallback: 'OPTIMAL');
 
           telemetryOk = true;
-
-          _trafficSpots.add(FlSpot(_timeCounter, pps));
-          _anomalySpots.add(FlSpot(_timeCounter, anomaly));
-
-          if (_trafficSpots.length > 30) {
-            _trafficSpots.removeAt(0);
-            _anomalySpots.removeAt(0);
-          }
+          _appendSpot(pps, anomaly);
         }
       } catch (_) {}
     } finally {
@@ -181,6 +183,11 @@ class AlertProvider extends ChangeNotifier {
         _isNodeOnline = true;
         _failedPolls = 0;
       } else {
+        // Чтобы график не «залипал», добавляем точку с последним известным значением
+        final lastPps = _trafficSpots.isNotEmpty ? _trafficSpots.last.y : 0.0;
+        final lastAnomaly =
+            _anomalySpots.isNotEmpty ? _anomalySpots.last.y : 0.1;
+        _appendSpot(lastPps, lastAnomaly);
         _handlePollFailure();
       }
 
