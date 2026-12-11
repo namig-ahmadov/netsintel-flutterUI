@@ -26,6 +26,9 @@ class AlertProvider extends ChangeNotifier {
 
   bool _isFetching = false;
 
+  double _lastPps = 0.0;
+  double _lastAnomaly = 0.1;
+
   Timer? _telemetryTimer;
 
   List<AlertModel> get alerts {
@@ -132,8 +135,6 @@ class AlertProvider extends ChangeNotifier {
     if (_isFetching) return;
     _isFetching = true;
 
-    bool telemetryOk = false;
-
     try {
       try {
         final alertsRes = await http
@@ -162,9 +163,9 @@ class AlertProvider extends ChangeNotifier {
         if (telRes.statusCode == 200) {
           final t = jsonDecode(telRes.body) as Map<String, dynamic>;
 
-          final double pps =
+          _lastPps =
               _readDouble(t, ['packetspersec', 'packets_per_sec', 'pps']);
-          final double anomaly =
+          _lastAnomaly =
               _readDouble(t, ['anomalyscore', 'anomaly_score'], fallback: 0.1);
 
           _cpuPercent = _readDouble(t, ['cpupercent', 'cpu_percent', 'cpu'],
@@ -174,23 +175,15 @@ class AlertProvider extends ChangeNotifier {
           _cpuStatus =
               _readString(t, ['cpustatus', 'cpu_status'], fallback: 'OPTIMAL');
 
-          telemetryOk = true;
-          _appendSpot(pps, anomaly);
+          _isNodeOnline = true;
+          _failedPolls = 0;
+        } else {
+          _handlePollFailure();
         }
-      } catch (_) {}
-    } finally {
-      if (telemetryOk) {
-        _isNodeOnline = true;
-        _failedPolls = 0;
-      } else {
-        // Чтобы график не «залипал», добавляем точку с последним известным значением
-        final lastPps = _trafficSpots.isNotEmpty ? _trafficSpots.last.y : 0.0;
-        final lastAnomaly =
-            _anomalySpots.isNotEmpty ? _anomalySpots.last.y : 0.1;
-        _appendSpot(lastPps, lastAnomaly);
+      } catch (_) {
         _handlePollFailure();
       }
-
+    } finally {
       _isFetching = false;
       notifyListeners();
     }
@@ -222,7 +215,7 @@ class AlertProvider extends ChangeNotifier {
               'question': question,
             }),
           )
-          .timeout(const Duration(seconds: 180));
+          .timeout(const Duration(seconds: 300));
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -240,8 +233,11 @@ class AlertProvider extends ChangeNotifier {
 
   void _startTelemetryStream() {
     _telemetryTimer?.cancel();
-    _telemetryTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
-      await _fetchAllRealData();
+
+    _telemetryTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _appendSpot(_lastPps, _lastAnomaly);
+      notifyListeners();
+      _fetchAllRealData();
     });
   }
 
