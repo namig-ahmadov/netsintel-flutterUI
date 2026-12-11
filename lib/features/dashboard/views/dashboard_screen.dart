@@ -607,15 +607,22 @@ class _IncidentDetailsContentState extends State<IncidentDetailsContent> {
                 if (provider.llamaChatReply.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Container(
+                    height: 120,
+                    width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: Colors.black38,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Text(
-                      provider.llamaChatReply,
-                      style: const TextStyle(
-                          color: Color(0xFF38BDF8), fontSize: 12, height: 1.35),
+                    child: SingleChildScrollView(
+                      child: SelectableText(
+                        provider.llamaChatReply,
+                        style: const TextStyle(
+                          color: Color(0xFF38BDF8),
+                          fontSize: 12,
+                          height: 1.35,
+                        ),
+                      ),
                     ),
                   ),
                 ],
